@@ -310,6 +310,82 @@ def add_valuation(
     return _to_read(item)
 
 
+@app.post("/api/items/{item_id}/revalue", response_model=ItemRead)
+def revalue_item(
+    item_id: int, provider: str = "ebay", db: Session = Depends(get_db)
+) -> ItemRead:
+    """Refresh a single item's value via a provider (the "Refresh value"
+    button). 400 if the provider isn't configured; 422 if no comps were found."""
+    from .valuation import get_provider
+
+    item = _get_item_or_404(db, item_id)
+    try:
+        prov = get_provider(provider)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not getattr(prov, "configured", True):
+        raise HTTPException(
+            status_code=400,
+            detail="The eBay provider isn't configured. Add EBAY_APP_ID and "
+            "EBAY_CERT_ID to your .env, or enter a value manually.",
+        )
+    result = prov.get_valuation(item)
+    if result is None:
+        raise HTTPException(
+            status_code=422,
+            detail="No comparable active listings found. Try refining the search query.",
+        )
+    item.valuations.append(
+        Valuation(
+            value=result.value, low=result.low, high=result.high,
+            source=result.source, sample_size=result.sample_size, notes=result.notes,
+        )
+    )
+    db.flush()
+    return _to_read(item)
+
+
+@app.post("/api/revalue")
+def revalue_batch(
+    provider: str = "ebay",
+    category: Optional[Category] = None,
+    include_wishlist: bool = False,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Batch revaluation. Returns a summary report; significant moves flagged."""
+    from .models import money_str
+    from .revalue import revalue_items, select_items
+    from .valuation import get_provider
+
+    try:
+        prov = get_provider(provider)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not getattr(prov, "configured", True):
+        raise HTTPException(status_code=400, detail="The eBay provider isn't configured.")
+
+    items = select_items(
+        db, all_items=category is None, category=category, include_wishlist=include_wishlist
+    )
+    report = revalue_items(db, prov, items)
+
+    def _change(c) -> dict:
+        return {
+            "item_id": c.item_id, "name": c.name, "category": c.category,
+            "old_value": money_str(c.old_value), "new_value": money_str(c.new_value),
+            "pct_change": c.pct_change, "sample_size": c.sample_size,
+            "source": c.source, "flagged": c.flagged,
+        }
+
+    return {
+        "provider": report.provider,
+        "updated_count": report.updated_count,
+        "skipped_count": report.skipped_count,
+        "changes": [_change(c) for c in report.changes],
+        "flagged": [_change(c) for c in report.flagged],
+    }
+
+
 @app.get("/api/dashboard")
 def dashboard(
     include_wishlist: bool = False, db: Session = Depends(get_db)

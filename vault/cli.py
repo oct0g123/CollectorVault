@@ -244,6 +244,92 @@ def stats(
 
 
 @app.command()
+def revalue(
+    all_items: bool = typer.Option(False, "--all", help="Revalue all owned items."),
+    category: Optional[Category] = typer.Option(None, "--category", help="Limit to a category."),
+    item: Optional[int] = typer.Option(None, "--item", help="Revalue a single item by ID."),
+    provider: str = typer.Option("ebay", "--provider", help="Provider: ebay (manual has no auto-value)."),
+    include_wishlist: bool = typer.Option(False, "--include-wishlist"),
+    threshold: float = typer.Option(0.15, "--threshold", help="Flag moves at/above this fraction."),
+) -> None:
+    """Refresh market values via a valuation provider (eBay active listings).
+
+    Suitable for cron/launchd: `vault revalue --all`. Significant moves are
+    flagged in the summary.
+    """
+    from .revalue import revalue_items, select_items
+    from .valuation import get_provider
+
+    if not (all_items or category or item):
+        console.print("[yellow]Specify what to revalue: --all, --category X, or --item ID.[/yellow]")
+        raise typer.Exit(code=1)
+
+    try:
+        prov = get_provider(provider)
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1)
+
+    if not getattr(prov, "configured", True):
+        console.print(
+            "[red]The eBay provider isn't configured.[/red] Add EBAY_APP_ID and "
+            "EBAY_CERT_ID to your .env (see README → eBay API key setup), or enter "
+            "values manually in the web UI."
+        )
+        raise typer.Exit(code=1)
+
+    with session_scope() as session:
+        items = select_items(
+            session,
+            all_items=all_items,
+            category=category,
+            item_id=item,
+            include_wishlist=include_wishlist,
+        )
+        if not items:
+            console.print("[yellow]No matching items to revalue.[/yellow]")
+            return
+        console.print(f"Revaluing {len(items)} item(s) via [cyan]{prov.name}[/cyan]…")
+        report = revalue_items(session, prov, items, threshold=threshold)
+
+    if report.changes:
+        table = Table(title=f"Revalued {report.updated_count} item(s)")
+        table.add_column("ID", justify="right", style="dim")
+        table.add_column("Name")
+        table.add_column("Old", justify="right")
+        table.add_column("New", justify="right")
+        table.add_column("Change", justify="right")
+        table.add_column("n", justify="right")
+        table.add_column("", justify="center")
+        for c in report.changes:
+            if c.pct_change is None:
+                pct, style = "—", "dim"
+            else:
+                pct = f"{c.pct_change * 100:+.1f}%"
+                style = "green" if c.pct_change > 0 else ("red" if c.pct_change < 0 else "dim")
+            lowconf = "[yellow]⚠[/yellow]" if (c.sample_size or 0) < 5 else ""
+            table.add_row(
+                str(c.item_id), c.name, _money(c.old_value), _money(c.new_value),
+                f"[{style}]{pct}[/{style}]", str(c.sample_size or "—"),
+                ("🚩" if c.flagged else "") + lowconf,
+            )
+        console.print(table)
+
+    console.print(
+        f"\n[bold]Done.[/bold] {report.updated_count} updated, "
+        f"{report.skipped_count} skipped, {len(report.flagged)} flagged "
+        f"(±{threshold * 100:.0f}%+)."
+    )
+    if report.flagged:
+        console.print("[bold]Significant moves:[/bold]")
+        for c in report.flagged:
+            pct = f"{c.pct_change * 100:+.1f}%"
+            console.print(f"  🚩 {c.name}: {_money(c.old_value)} → {_money(c.new_value)} ({pct})")
+    if report.skipped:
+        console.print(f"[dim]{report.skipped_count} skipped (no comps / not priced).[/dim]")
+
+
+@app.command()
 def backup(
     out: Optional[str] = typer.Option(None, "--out", help="Output .zip path."),
 ) -> None:

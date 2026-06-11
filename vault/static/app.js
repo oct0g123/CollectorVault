@@ -386,6 +386,7 @@ async function viewDetail(id) {
       : el("p", { class: "subtle" }, "No valuations yet."),
     valuationForm(item.id),
     el("div", { class: "actions", style: "margin-top:6px" },
+      el("button", { class: "btn", onclick: (e) => refreshValue(item.id, e.target) }, "↻ Refresh value (eBay)"),
       el("a", { class: "btn", href: item.ebay_sold_url, target: "_blank", rel: "noopener" },
         "Check eBay sold comps ↗")));
 
@@ -427,6 +428,19 @@ async function viewDetail(id) {
         },
       },
     });
+  }
+}
+
+async function refreshValue(itemId, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = "Fetching…"; }
+  try {
+    await api(`/items/${itemId}/revalue?provider=ebay`, { method: "POST" });
+    toast("Value refreshed from eBay");
+    viewDetail(itemId);
+  } catch (e) {
+    // Strip JSON quoting from FastAPI detail strings for a cleaner message.
+    toast(e.message.replace(/^"|"$/g, ""), true);
+    if (btn) { btn.disabled = false; btn.textContent = "↻ Refresh value (eBay)"; }
   }
 }
 

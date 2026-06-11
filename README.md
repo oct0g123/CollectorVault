@@ -5,11 +5,10 @@ trains. Everything lives in one portable SQLite file (`vault.db`) plus a
 `photos/` directory — no cloud, no subscription, no lock-in. Back the whole
 thing up by copying one folder (or run `vault backup`).
 
-> **Status:** Sessions 1–3 complete — data model + migrations, the CLI, the
-> FastAPI web UI (browse, item detail, add/edit, photo upload), and the
-> analytics dashboard with charts, manual valuation entry, and CSV export. The
-> eBay/BrickLink valuation providers and insurance-PDF export arrive in later
-> sessions (see *Roadmap* below).
+> **Status:** Sessions 1–4 complete — data model + migrations, the CLI, the
+> FastAPI web UI, the analytics dashboard, and the **eBay Browse valuation
+> provider** with batch `revalue` and a value-change report. The BrickLink
+> provider and insurance-PDF export arrive in Session 5 (see *Roadmap* below).
 
 ---
 
@@ -57,6 +56,7 @@ All commands (and Alembic migrations) honor `VAULT_HOME`. Copy
 vault add <category> <name> [options]   # category: sports_card | lego | train | other
 vault list [--category --tag --status --sort name|value|gain|acquired]
 vault stats [--include-wishlist]
+vault revalue [--all | --category X | --item ID] [--provider ebay] [--threshold 0.15]
 vault export csv [--out path.csv]       # full inventory; prints to stdout if no --out
 vault backup [--out path.zip]
 vault seed [--force]                    # sample data
@@ -102,7 +102,50 @@ value = the most recent one):
 - **Manual entry** — on the item detail page, type a value (optionally a
   low/high range and a note). Always available, no API key. Pair it with the
   "Check eBay sold comps" link to ground the number in real sold prices.
-- **Automated providers** — eBay Browse / BrickLink, Sessions 4–5.
+- **eBay (automated)** — the "Refresh value (eBay)" button, or `vault revalue`,
+  estimates value from **active** listings (see setup below).
+- **BrickLink** — Session 5.
+
+### eBay valuation: how it works and its limits
+
+eBay *sold* data is **not** freely available (the Marketplace Insights API is
+restricted-access), and scraping sold listings violates eBay's ToS and breaks
+constantly. So Vault does **not** use sold comps automatically. Instead the
+eBay provider uses the free **Browse API** to fetch *active* listings for an
+item's `search_query`, then:
+
+1. keeps USD asking prices (preferring fixed-price over auctions),
+2. takes a **trimmed median** to shrug off outliers/mispriced lots,
+3. applies a **discount factor** (default `0.85`, since asking prices skew
+   high) to approximate a realistic sale price, and
+4. records it as source `ebay_active` with the sample size — so the UI can
+   flag low-confidence estimates (fewer than 5 comps) and never pretends an
+   asking-price estimate is a real sold comp.
+
+For true sold prices, use the **"Check eBay sold comps"** deep link on the item
+page and enter the number via manual valuation.
+
+### eBay API key setup
+
+1. Create a free developer account at <https://developer.ebay.com/>.
+2. Create a **production** keyset; note the **App ID (Client ID)** and
+   **Cert ID (Client Secret)**. (No user token or redirect URI is needed — the
+   Browse API uses the client-credentials OAuth flow, which Vault handles.)
+3. Put them in your `.env`:
+   ```bash
+   EBAY_APP_ID=YourApp-XXXX-XXXX-XXXX
+   EBAY_CERT_ID=PRD-xxxxxxxxxxxx-xxxx-xxxx
+   # optional:
+   # EBAY_MARKETPLACE=EBAY_US
+   # VAULT_VALUE_DISCOUNT=0.85
+   ```
+4. Refresh values: `vault revalue --all` (or per item/category), or click
+   "Refresh value (eBay)" on an item. Without keys, these report a clear
+   "not configured" message and manual entry still works.
+
+`vault revalue` is safe for cron/launchd; it rate-limits itself, retries
+transient errors with backoff, never aborts on a single bad item, and flags
+moves of ±15%+ (configurable with `--threshold`) in its summary.
 
 ## How value & gain are calculated
 
@@ -185,5 +228,5 @@ pytest
 | **1 ✅** | Repo scaffold, models, migrations, CLI (`add`/`list`/`stats`/`backup`), seed data |
 | **2 ✅** | FastAPI endpoints + web UI: browse, item detail, add/edit forms, photo upload |
 | **3 ✅** | Dashboard analytics + charts, manual valuations, CSV export |
-| 4 | eBay Browse API provider, `revalue` batch flow, value-change report |
+| **4 ✅** | eBay Browse API provider, `revalue` batch flow, value-change report |
 | 5 | Insurance PDF export, BrickLink provider, polish |
