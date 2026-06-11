@@ -217,6 +217,47 @@ form textarea { resize: vertical; min-height: 64px; }
 .checkbox-row input { width: auto; }
 .hint { font-size: 12px; color: var(--text-faint); margin-top: 4px; }
 
+/* ---- Dashboard ---- */
+.stat-row {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 22px;
+}
+.stat {
+  background: var(--surface); border: 1px solid var(--hairline);
+  border-radius: var(--radius); padding: 16px 18px;
+}
+.stat-label { color: var(--text-dim); font-size: 13px; margin-bottom: 6px; }
+.stat-value { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
+
+.panel {
+  background: var(--surface); border: 1px solid var(--hairline);
+  border-radius: var(--radius); padding: 18px;
+}
+.dash-charts {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;
+}
+.chart-box { position: relative; height: 260px; }
+.chart-box.sm { height: 180px; margin-bottom: 12px; }
+
+.mover-list { list-style: none; padding: 0; margin: 0; }
+.mover-list li {
+  display: flex; align-items: center; gap: 11px; padding: 8px 0;
+  border-bottom: 1px solid var(--hairline); cursor: pointer;
+}
+.mover-list li:last-child { border-bottom: none; }
+.mover-list li:hover { color: #fff; }
+.mover-thumb {
+  width: 38px; height: 38px; border-radius: 7px; overflow: hidden; flex-shrink: 0;
+  background: var(--surface-2); display: flex; align-items: center; justify-content: center;
+}
+.mover-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.mover-thumb .noimg { color: var(--text-faint); font-size: 16px; }
+.mover-name { flex: 1; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.val-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.val-form input { flex: 1; min-width: 90px; background: var(--surface);
+  border: 1px solid var(--hairline); color: var(--text); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+.val-form input:focus { outline: none; border-color: var(--accent-dim); box-shadow: 0 0 0 3px var(--accent-ghost); }
+
 /* ---- Lightbox ---- */
 .lightbox {
   position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.9);
@@ -242,4 +283,6 @@ form textarea { resize: vertical; min-height: 64px; }
   .form-grid { grid-template-columns: 1fr; }
   main { padding: 18px 14px 70px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .stat-row { grid-template-columns: 1fr 1fr; }
+  .dash-charts { grid-template-columns: 1fr; }
 }

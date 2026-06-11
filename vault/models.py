@@ -50,6 +50,23 @@ from sqlalchemy.orm import (
 # Custom column types
 # --------------------------------------------------------------------------- #
 
+_CENTS = Decimal("0.01")
+
+
+def money_str(value) -> Optional[str]:
+    """Format a money value as a 2-decimal string, or ``None``.
+
+    Used wherever money is serialized (API, CSV, dashboard) so the output is
+    consistent whether the Decimal came fresh from the DB (already quantized)
+    or straight off an in-memory object (possibly not).
+    """
+    if value is None:
+        return None
+    if not isinstance(value, Decimal):
+        value = Decimal(str(value))
+    return str(value.quantize(_CENTS))
+
+
 class Money(TypeDecorator):
     """Exact decimal money, stored as TEXT so SQLite never sees a float.
 
@@ -122,7 +139,10 @@ class ValuationSource(str, enum.Enum):
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    # Naive UTC: SQLite's DateTime is timezone-naive, so storing tz-aware values
+    # would make in-memory and round-tripped rows incomparable. Keep everything
+    # naive and uniformly in UTC.
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class Base(DeclarativeBase):

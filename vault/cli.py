@@ -301,6 +301,32 @@ def serve() -> None:
     run()
 
 
+export_app = typer.Typer(help="Export the inventory (CSV now; insurance PDF in Session 5).")
+app.add_typer(export_app, name="export")
+
+
+@export_app.command("csv")
+def export_csv(
+    out: Optional[str] = typer.Option(None, "--out", help="Output .csv path."),
+) -> None:
+    """Export the full inventory to CSV."""
+    from pathlib import Path
+
+    from .exports import inventory_csv
+
+    with session_scope() as session:
+        text = inventory_csv(session)
+
+    if out:
+        path = Path(out).expanduser()
+        path.write_text(text, encoding="utf-8")
+        rows = text.count("\n") - 1
+        console.print(f"[green]Exported[/green] {rows} row(s) → {path}")
+    else:
+        # No --out: write to stdout so it can be piped.
+        typer.echo(text, nl=False)
+
+
 @app.command()
 def seed(
     force: bool = typer.Option(

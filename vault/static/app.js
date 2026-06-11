@@ -59,14 +59,19 @@ const apiJSON = (path, method, data) =>
 // Router
 // --------------------------------------------------------------------------
 const routes = [
+  [/^#\/dashboard$/, () => viewDashboard()],
   [/^#\/browse$/, () => viewBrowse()],
   [/^#\/add$/, () => viewForm(null)],
   [/^#\/edit\/(\d+)$/, (m) => viewForm(parseInt(m[1]))],
   [/^#\/item\/(\d+)$/, (m) => viewDetail(parseInt(m[1]))],
 ];
 
+let activeCharts = []; // destroyed on each navigation to avoid leaks
+
 async function router() {
-  const hash = location.hash || "#/browse";
+  activeCharts.forEach((c) => { try { c.destroy(); } catch (e) {} });
+  activeCharts = [];
+  const hash = location.hash || "#/dashboard";
   for (const a of document.querySelectorAll(".nav a[data-nav]")) a.classList.remove("active");
   for (const [re, handler] of routes) {
     const m = hash.match(re);
@@ -75,11 +80,171 @@ async function router() {
       return;
     }
   }
-  location.hash = "#/browse";
+  location.hash = "#/dashboard";
 }
 
 function renderError(e) {
   app.replaceChildren(el("div", { class: "empty" }, "Something went wrong: " + e.message));
+}
+
+// --------------------------------------------------------------------------
+// Dashboard view
+// --------------------------------------------------------------------------
+const CAT_COLORS = {
+  sports_card: "#58a6ff", lego: "#e3b341", train: "#56d364", other: "#8b949e",
+};
+const ACCENT = "#2dd4bf";
+
+function chartsAvailable() { return typeof window.Chart !== "undefined"; }
+
+function makeChart(canvas, config) {
+  if (!chartsAvailable()) return null;
+  const c = new Chart(canvas, config);
+  activeCharts.push(c);
+  return c;
+}
+
+async function viewDashboard() {
+  document.querySelector('.nav a[data-nav="dashboard"]')?.classList.add("active");
+  const d = await api("/dashboard");
+
+  if (d.total_count === 0) {
+    app.replaceChildren(
+      el("div", { class: "page-head" }, el("h1", {}, "Dashboard")),
+      el("div", { class: "empty" }, "Nothing here yet. ",
+        el("a", { class: "btn-link", href: "#/add" }, "Add your first item"), "."));
+    return;
+  }
+
+  const gain = parseFloat(d.total_gain);
+  const gpct = d.total_gain_pct != null ? ` (${(d.total_gain_pct * 100).toFixed(1)}%)` : "";
+
+  const stat = (label, value, cls = "") =>
+    el("div", { class: "stat" },
+      el("div", { class: "stat-label" }, label),
+      el("div", { class: "stat-value num " + cls }, value));
+
+  const statRow = el("div", { class: "stat-row" },
+    stat("Collection value", money(d.total_value)),
+    stat("Cost basis", money(d.total_cost)),
+    stat("Unrealized gain", signedMoney(gain) + gpct, gainClass(gain)),
+    stat("Items", String(d.total_count)));
+
+  // Charts row
+  const donutCanvas = el("canvas");
+  const lineCanvas = el("canvas");
+  const chartsRow = el("div", { class: "dash-charts" },
+    el("div", { class: "panel" }, el("h2", {}, "Value by category"),
+      el("div", { class: "chart-box" }, donutCanvas)),
+    el("div", { class: "panel" }, el("h2", {}, "Value over time"),
+      el("div", { class: "chart-box" }, lineCanvas)));
+
+  // Movers
+  const moverList = (title, items, emptyMsg) =>
+    el("div", { class: "panel" }, el("h2", {}, title),
+      items.length
+        ? el("ul", { class: "mover-list" }, ...items.map(moverRow))
+        : el("p", { class: "subtle" }, emptyMsg));
+  const moversRow = el("div", { class: "dash-charts" },
+    moverList("Top gainers", d.top_gainers, "No gains yet."),
+    moverList("Top losers", d.top_losers, "No losses — nice."));
+
+  // Recent
+  const recent = el("div", { class: "section" },
+    el("h2", {}, "Recently added"),
+    el("div", { class: "grid" }, ...d.recent.map(miniCard)));
+
+  app.replaceChildren(
+    el("div", { class: "page-head" },
+      el("h1", {}, "Dashboard"),
+      el("button", { class: "btn", onclick: exportCSV }, "Export CSV")),
+    statRow,
+    chartsRow,
+    moversRow,
+    recent,
+    d.unvalued_count
+      ? el("p", { class: "subtle", style: "margin-top:18px" },
+          `${d.unvalued_count} item(s) have no valuation yet and contribute $0 to current value.`)
+      : null);
+
+  // Draw charts (after nodes are in the DOM)
+  const cats = Object.entries(d.by_category);
+  makeChart(donutCanvas, {
+    type: "doughnut",
+    data: {
+      labels: cats.map(([k]) => k.replace(/_/g, " ")),
+      datasets: [{
+        data: cats.map(([, v]) => parseFloat(v.value)),
+        backgroundColor: cats.map(([k]) => CAT_COLORS[k] || "#8b949e"),
+        borderColor: "#161b22", borderWidth: 2,
+      }],
+    },
+    options: {
+      plugins: { legend: { labels: { color: "#9aa7b4" } },
+        tooltip: { callbacks: { label: (ctx) => ` ${ctx.label}: ${money(ctx.parsed)}` } } },
+      cutout: "62%",
+    },
+  });
+
+  const vot = d.value_over_time;
+  makeChart(lineCanvas, {
+    type: "line",
+    data: {
+      labels: vot.map((p) => p.date),
+      datasets: [
+        { label: "Value", data: vot.map((p) => parseFloat(p.value)), borderColor: ACCENT,
+          backgroundColor: "rgba(45,212,191,.12)", fill: true, tension: .25, pointRadius: 0, stepped: true },
+        { label: "Cost basis", data: vot.map((p) => parseFloat(p.cost)), borderColor: "#6b7682",
+          borderDash: [5, 4], fill: false, tension: 0, pointRadius: 0, stepped: true },
+      ],
+    },
+    options: {
+      interaction: { mode: "index", intersect: false },
+      plugins: { legend: { labels: { color: "#9aa7b4" } },
+        tooltip: { callbacks: { label: (ctx) => ` ${ctx.dataset.label}: ${money(ctx.parsed.y)}` } } },
+      scales: {
+        x: { ticks: { color: "#6b7682", maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }, grid: { color: "#222932" } },
+        y: { ticks: { color: "#6b7682", callback: (v) => "$" + v.toLocaleString() }, grid: { color: "#222932" } },
+      },
+    },
+  });
+
+  if (!chartsAvailable()) {
+    for (const box of document.querySelectorAll(".chart-box"))
+      box.replaceChildren(el("p", { class: "subtle" }, "Charts need an internet connection (Chart.js CDN) — figures above are unaffected."));
+  }
+}
+
+function moverRow(b) {
+  const g = b.gain != null ? parseFloat(b.gain) : null;
+  const pct = b.gain_pct != null ? ` · ${(b.gain_pct * 100).toFixed(0)}%` : "";
+  return el("li", { onclick: () => (location.hash = `#/item/${b.id}`) },
+    el("span", { class: "mover-thumb" },
+      b.thumb_path ? el("img", { src: "/" + b.thumb_path, alt: "" }) : el("span", { class: "noimg" }, "▤")),
+    el("span", { class: "mover-name" }, b.name),
+    el("span", { class: `num ${gainClass(g)}` }, signedMoney(g) + pct));
+}
+
+function miniCard(b) {
+  const g = b.gain != null ? parseFloat(b.gain) : null;
+  return el("a", { class: "card", href: `#/item/${b.id}` },
+    el("div", { class: "card-thumb" },
+      b.thumb_path ? el("img", { src: "/" + b.thumb_path, alt: "", loading: "lazy" }) : el("span", { class: "noimg" }, "▤")),
+    el("div", { class: "card-body" },
+      el("div", { class: "card-name" }, b.name),
+      el("div", { class: "card-meta" },
+        el("span", { class: "card-value num" }, money(b.current_value)),
+        el("span", { class: `num ${gainClass(g)}`, style: "font-size:13px" }, signedMoney(g)))));
+}
+
+function exportCSV() {
+  const a = document.createElement("a");
+  a.href = "/api/export/csv";
+  a.download = "";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast("Downloading CSV…");
 }
 
 // --------------------------------------------------------------------------
@@ -110,7 +275,9 @@ async function viewBrowse() {
         el("option", { value: v, ...(browseState.sort === v ? { selected: "" } : {}) }, l))));
 
   app.replaceChildren(
-    el("div", { class: "page-head" }, el("h1", {}, "Collection")),
+    el("div", { class: "page-head" },
+      el("h1", {}, "Collection"),
+      el("button", { class: "btn", onclick: exportCSV }, "Export CSV")),
     filters,
     el("div", { id: "grid", class: "grid" }, el("div", { class: "loading" }, "Loading…")));
 
@@ -207,6 +374,21 @@ async function viewDetail(id) {
 
   const sampleNote = lowConfidenceNote(item);
 
+  // Valuation history chart (drawn after mount) + manual entry form.
+  const valCanvas = el("canvas");
+  const showValChart = item.valuations.length >= 2;
+  const valSection = el("div", { class: "section" },
+    el("h2", {}, "Valuation history"),
+    sampleNote,
+    showValChart ? el("div", { class: "chart-box sm" }, valCanvas) : null,
+    item.valuations.length
+      ? el("ul", { class: "val-list" }, ...[...item.valuations].reverse().map(valRow))
+      : el("p", { class: "subtle" }, "No valuations yet."),
+    valuationForm(item.id),
+    el("div", { class: "actions", style: "margin-top:6px" },
+      el("a", { class: "btn", href: item.ebay_sold_url, target: "_blank", rel: "noopener" },
+        "Check eBay sold comps ↗")));
+
   app.replaceChildren(
     el("div", { class: "page-head" },
       el("div", {}, el("a", { class: "btn-link", href: "#/browse" }, "← Back"), el("h1", { style: "margin-top:6px" }, item.name)),
@@ -221,14 +403,55 @@ async function viewDetail(id) {
         ...rows,
         item.tags.length ? el("div", { style: "margin-top:14px;display:flex;gap:6px;flex-wrap:wrap" }, ...item.tags.map((t) => el("span", { class: "chip" }, t.name))) : null,
         item.description ? el("p", { class: "subtle", style: "margin-top:14px" }, item.description) : null,
-        el("div", { class: "section" },
-          el("h2", {}, "Valuation history"),
-          sampleNote,
-          item.valuations.length
-            ? el("ul", { class: "val-list" }, ...[...item.valuations].reverse().map(valRow))
-            : el("p", { class: "subtle" }, "No valuations yet."),
-          el("div", { class: "actions" },
-            el("a", { class: "btn", href: item.ebay_sold_url, target: "_blank", rel: "noopener" }, "Check eBay sold comps ↗"))))));
+        valSection)));
+
+  // Draw the per-item valuation history line once it's in the DOM.
+  if (showValChart) {
+    const pts = [...item.valuations].sort((a, b) => new Date(a.recorded_at) - new Date(b.recorded_at));
+    makeChart(valCanvas, {
+      type: "line",
+      data: {
+        labels: pts.map((v) => new Date(v.recorded_at).toLocaleDateString()),
+        datasets: [{
+          label: "Value", data: pts.map((v) => parseFloat(v.value)),
+          borderColor: ACCENT, backgroundColor: "rgba(45,212,191,.12)", fill: true,
+          tension: .25, pointRadius: 2,
+        }],
+      },
+      options: {
+        plugins: { legend: { display: false },
+          tooltip: { callbacks: { label: (ctx) => " " + money(ctx.parsed.y) } } },
+        scales: {
+          x: { ticks: { color: "#6b7682", maxTicksLimit: 6 }, grid: { color: "#222932" } },
+          y: { ticks: { color: "#6b7682", callback: (v) => "$" + v.toLocaleString() }, grid: { color: "#222932" } },
+        },
+      },
+    });
+  }
+}
+
+function valuationForm(itemId) {
+  const value = el("input", { type: "text", inputmode: "decimal", placeholder: "Value", required: "" });
+  const low = el("input", { type: "text", inputmode: "decimal", placeholder: "Low (opt)" });
+  const high = el("input", { type: "text", inputmode: "decimal", placeholder: "High (opt)" });
+  const notes = el("input", { type: "text", placeholder: "Notes (opt)" });
+  return el("form", { class: "val-form", onsubmit: async (e) => {
+      e.preventDefault();
+      const v = value.value.trim();
+      if (!v) { toast("Enter a value", true); return; }
+      try {
+        await apiJSON(`/items/${itemId}/valuations`, "POST", {
+          value: v,
+          low: low.value.trim() || null,
+          high: high.value.trim() || null,
+          notes: notes.value.trim() || null,
+        });
+        toast("Valuation added");
+        viewDetail(itemId);
+      } catch (err) { toast("Failed: " + err.message, true); }
+    } },
+    value, low, high, notes,
+    el("button", { class: "btn btn-primary", type: "submit" }, "Add valuation"));
 }
 
 function valRow(v) {

@@ -5,10 +5,11 @@ trains. Everything lives in one portable SQLite file (`vault.db`) plus a
 `photos/` directory — no cloud, no subscription, no lock-in. Back the whole
 thing up by copying one folder (or run `vault backup`).
 
-> **Status:** Session 1 complete — data model, migrations, and the CLI
-> (`add` / `list` / `stats` / `backup` / `seed`). The web UI, charts, exports,
-> and eBay/BrickLink valuation providers arrive in later sessions (see
-> *Roadmap* below).
+> **Status:** Sessions 1–3 complete — data model + migrations, the CLI, the
+> FastAPI web UI (browse, item detail, add/edit, photo upload), and the
+> analytics dashboard with charts, manual valuation entry, and CSV export. The
+> eBay/BrickLink valuation providers and insurance-PDF export arrive in later
+> sessions (see *Roadmap* below).
 
 ---
 
@@ -56,9 +57,10 @@ All commands (and Alembic migrations) honor `VAULT_HOME`. Copy
 vault add <category> <name> [options]   # category: sports_card | lego | train | other
 vault list [--category --tag --status --sort name|value|gain|acquired]
 vault stats [--include-wishlist]
+vault export csv [--out path.csv]       # full inventory; prints to stdout if no --out
 vault backup [--out path.zip]
 vault seed [--force]                    # sample data
-vault serve                             # web UI (Session 2 — placeholder for now)
+vault serve                             # web UI on localhost:8420
 ```
 
 Quick capture (the target is < 60 seconds per item):
@@ -74,6 +76,33 @@ vault add train "Kato SD70ACe Union Pacific" --paid 120 --from ebay
 `--query` (valuation search string), `--tag` (repeatable). A category detail
 row is created automatically; fill in card/Lego/train specifics via the web
 forms (Session 2).
+
+## Web UI
+
+`vault serve`, then open http://localhost:8420. Three areas:
+
+- **Dashboard** — collection value / cost / unrealized gain, a value-by-category
+  donut, a value-over-time line (portfolio value vs. cost basis), top
+  gainers/losers, and recently added items. Charts use Chart.js from a CDN; if
+  you're offline the figures and lists still render, just without the charts.
+- **Browse** — filterable/sortable card grid (category, status, tag, text
+  search). Export the whole inventory to CSV from here or the dashboard.
+- **Item detail** — photo gallery with drag-and-drop upload, lightbox, and
+  set-primary/delete; full metadata; valuation history (with a per-item chart);
+  a manual valuation entry box; and a one-click deep link to eBay *sold*
+  listings for the item's search query.
+
+The UI is responsive enough for iPhone Safari over the local network.
+
+## Valuations
+
+Two ways to record value, both writing append-only `valuations` rows (current
+value = the most recent one):
+
+- **Manual entry** — on the item detail page, type a value (optionally a
+  low/high range and a note). Always available, no API key. Pair it with the
+  "Check eBay sold comps" link to ground the number in real sold prices.
+- **Automated providers** — eBay Browse / BrickLink, Sessions 4–5.
 
 ## How value & gain are calculated
 
@@ -154,7 +183,7 @@ pytest
 | Session | Scope |
 |--------:|-------|
 | **1 ✅** | Repo scaffold, models, migrations, CLI (`add`/`list`/`stats`/`backup`), seed data |
-| 2 | FastAPI endpoints + web UI: browse, item detail, add/edit forms, photo upload |
-| 3 | Dashboard analytics + charts, manual valuations, CSV export |
+| **2 ✅** | FastAPI endpoints + web UI: browse, item detail, add/edit forms, photo upload |
+| **3 ✅** | Dashboard analytics + charts, manual valuations, CSV export |
 | 4 | eBay Browse API provider, `revalue` batch flow, value-change report |
 | 5 | Insurance PDF export, BrickLink provider, polish |

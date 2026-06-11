@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Iterator, Optional
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -31,10 +32,14 @@ from .models import (
     Status,
     Tag,
     TrainDetails,
+    Valuation,
+    ValuationSource,
 )
+from .analytics import dashboard as build_dashboard
+from .exports import inventory_csv
 from .photos import UnsupportedImage, delete_photo_files, save_photo
 from .queries import build_search_query, compute_stats, get_or_create_tags
-from .schemas import ItemCreate, ItemRead, ItemUpdate, TagRead
+from .schemas import ItemCreate, ItemRead, ItemUpdate, TagRead, ValuationCreate
 from .valuation.manual import ebay_sold_listings_url
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -285,24 +290,66 @@ def meta() -> dict:
     }
 
 
+@app.post("/api/items/{item_id}/valuations", response_model=ItemRead, status_code=201)
+def add_valuation(
+    item_id: int, payload: ValuationCreate, db: Session = Depends(get_db)
+) -> ItemRead:
+    """Append a manual valuation. Valuations are never updated in place — this
+    adds a new row and becomes the item's current value."""
+    item = _get_item_or_404(db, item_id)
+    item.valuations.append(
+        Valuation(
+            value=payload.value,
+            low=payload.low,
+            high=payload.high,
+            notes=payload.notes,
+            source=ValuationSource.manual,
+        )
+    )
+    db.flush()
+    return _to_read(item)
+
+
+@app.get("/api/dashboard")
+def dashboard(
+    include_wishlist: bool = False, db: Session = Depends(get_db)
+) -> dict:
+    return build_dashboard(db, include_wishlist=include_wishlist)
+
+
+@app.get("/api/export/csv")
+def export_csv(db: Session = Depends(get_db)) -> Response:
+    from datetime import datetime
+
+    csv_text = inventory_csv(db)
+    stamp = datetime.now().strftime("%Y%m%d")
+    return Response(
+        content=csv_text,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="vault-inventory-{stamp}.csv"'},
+    )
+
+
 @app.get("/api/stats")
 def stats(
     include_wishlist: bool = False, db: Session = Depends(get_db)
 ) -> dict:
     s = compute_stats(db, include_wishlist=include_wishlist)
+    from .models import money_str
+
     return {
         "total_count": s.total_count,
-        "total_cost": str(s.total_cost),
-        "total_value": str(s.total_value),
-        "total_gain": str(s.total_gain),
+        "total_cost": money_str(s.total_cost),
+        "total_value": money_str(s.total_value),
+        "total_gain": money_str(s.total_gain),
         "total_gain_pct": s.total_gain_pct,
         "unvalued_count": s.unvalued_count,
         "by_category": {
             cat.value: {
                 "count": cs.count,
-                "cost_basis": str(cs.cost_basis),
-                "current_value": str(cs.current_value),
-                "gain": str(cs.gain),
+                "cost_basis": money_str(cs.cost_basis),
+                "current_value": money_str(cs.current_value),
+                "gain": money_str(cs.gain),
                 "gain_pct": cs.gain_pct,
             }
             for cat, cs in s.by_category.items()

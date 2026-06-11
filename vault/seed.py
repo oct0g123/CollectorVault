@@ -235,7 +235,7 @@ def _add_group(session, category: Category, rows, detail_cls) -> int:
         setattr(item, _detail_attr(category), detail_cls(**details))
         item.tags = get_or_create_tags(session, tags)
         item.search_query = build_search_query(item)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
         for value, days_ago in vals:
             item.valuations.append(
                 Valuation(

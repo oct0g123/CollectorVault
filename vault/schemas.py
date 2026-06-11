@@ -20,6 +20,7 @@ from .models import (
     Status,
     TrainItemType,
     ValuationSource,
+    money_str,
 )
 
 
@@ -91,7 +92,16 @@ class ValuationRead(BaseModel):
 
     @field_serializer("value", "low", "high")
     def _money(self, v: Optional[Decimal]) -> Optional[str]:
-        return str(v) if v is not None else None
+        return money_str(v)
+
+
+class ValuationCreate(BaseModel):
+    """A manually entered valuation. Source is always ``manual`` here; the
+    automated providers (Session 4+) write their own rows server-side."""
+    value: Decimal
+    low: Optional[Decimal] = None
+    high: Optional[Decimal] = None
+    notes: Optional[str] = None
 
 
 class TagRead(BaseModel):
@@ -169,4 +179,4 @@ class ItemRead(BaseModel):
 
     @field_serializer("acquired_price", "sold_price", "current_value")
     def _money(self, v: Optional[Decimal]) -> Optional[str]:
-        return str(v) if v is not None else None
+        return money_str(v)

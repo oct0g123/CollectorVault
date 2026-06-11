@@ -9,10 +9,11 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#/browse">
+    <a class="brand" href="#/dashboard">
       <span class="brand-mark">▤</span> Vault
     </a>
     <nav class="nav">
+      <a href="#/dashboard" data-nav="dashboard">Dashboard</a>
       <a href="#/browse" data-nav="browse">Browse</a>
       <a href="#/add" data-nav="add" class="nav-add">+ Add item</a>
     </nav>
@@ -28,6 +29,7 @@
 
   <div id="toast" class="toast hidden"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
