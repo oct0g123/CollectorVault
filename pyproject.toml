@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vault"
+version = "0.1.0"
+description = "Vault — a local-first collection cataloger for sports cards, Lego, and N-scale trains."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Anthony" }]
+dependencies = [
+    "sqlalchemy>=2.0",
+    "alembic>=1.13",
+    "typer>=0.12",
+    "rich>=13.7",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+# Web UI (Session 2), valuation providers (Session 4), exports (Session 5).
+web = ["fastapi>=0.110", "uvicorn>=0.29", "pillow>=10.0", "python-multipart>=0.0.9"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+vault = "vault.cli:app"
+
+[tool.setuptools.packages.find]
+include = ["vault*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

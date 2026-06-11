@@ -1,0 +1,30 @@
+# Vault data — never commit the user's collection or photos
+vault.db
+vault.db-journal
+vault.db-wal
+vault.db-shm
+photos/
+backups/
+*.zip
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
