@@ -21,13 +21,16 @@ dependencies = [
 [project.optional-dependencies]
 # Web UI (Session 2), valuation providers (Session 4), exports (Session 5).
 web = ["fastapi>=0.110", "uvicorn>=0.29", "pillow>=10.0", "python-multipart>=0.0.9"]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "httpx>=0.27"]
 
 [project.scripts]
 vault = "vault.cli:app"
 
 [tool.setuptools.packages.find]
 include = ["vault*"]
+
+[tool.setuptools.package-data]
+vault = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

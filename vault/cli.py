@@ -278,13 +278,27 @@ def backup(
 
 @app.command()
 def serve() -> None:
-    """Start the local web UI (arrives in Session 2)."""
+    """Start the local web UI on localhost."""
     settings = get_settings()
+    if not settings.db_path.exists():
+        console.print(
+            "[yellow]No vault.db yet — run [bold]alembic upgrade head[/bold] "
+            "first to create the schema.[/yellow]"
+        )
+        raise typer.Exit(code=1)
+    try:
+        from .server import run
+    except ModuleNotFoundError:
+        console.print(
+            "[red]Web dependencies not installed.[/red] Run: "
+            "[bold]pip install -e '.[web]'[/bold]"
+        )
+        raise typer.Exit(code=1)
     console.print(
-        f"[yellow]The web UI is not built yet (planned for Session 2).[/yellow]\n"
-        f"When it lands it will serve on http://localhost:{settings.port}."
+        f"[green]Vault[/green] → http://127.0.0.1:{settings.port}  "
+        f"(data: {settings.home})"
     )
-    raise typer.Exit(code=1)
+    run()
 
 
 @app.command()
