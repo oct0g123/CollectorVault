@@ -248,7 +248,7 @@ def revalue(
     all_items: bool = typer.Option(False, "--all", help="Revalue all owned items."),
     category: Optional[Category] = typer.Option(None, "--category", help="Limit to a category."),
     item: Optional[int] = typer.Option(None, "--item", help="Revalue a single item by ID."),
-    provider: str = typer.Option("ebay", "--provider", help="Provider: ebay (manual has no auto-value)."),
+    provider: str = typer.Option("auto", "--provider", help="Provider: auto | ebay | bricklink."),
     include_wishlist: bool = typer.Option(False, "--include-wishlist"),
     threshold: float = typer.Option(0.15, "--threshold", help="Flag moves at/above this fraction."),
 ) -> None:
@@ -272,8 +272,8 @@ def revalue(
 
     if not getattr(prov, "configured", True):
         console.print(
-            "[red]The eBay provider isn't configured.[/red] Add EBAY_APP_ID and "
-            "EBAY_CERT_ID to your .env (see README → eBay API key setup), or enter "
+            f"[red]The '{prov.name}' provider isn't configured.[/red] Add the "
+            "relevant API keys to your .env (see README → API key setup), or enter "
             "values manually in the web UI."
         )
         raise typer.Exit(code=1)
@@ -411,6 +411,29 @@ def export_csv(
     else:
         # No --out: write to stdout so it can be piped.
         typer.echo(text, nl=False)
+
+
+@export_app.command("insurance-pdf")
+def export_insurance_pdf(
+    out: Optional[str] = typer.Option(None, "--out", help="Output .pdf path."),
+    include_wishlist: bool = typer.Option(False, "--include-wishlist"),
+) -> None:
+    """Export an insurance-ready PDF (summary + itemized rows with photos)."""
+    from datetime import datetime
+    from pathlib import Path
+
+    from .pdf_export import inventory_pdf
+
+    with session_scope() as session:
+        data = inventory_pdf(session, include_wishlist=include_wishlist)
+
+    if out:
+        path = Path(out).expanduser()
+    else:
+        stamp = datetime.now().strftime("%Y%m%d")
+        path = get_settings().home / f"vault-insurance-{stamp}.pdf"
+    path.write_bytes(data)
+    console.print(f"[green]Wrote[/green] insurance PDF → {path}")
 
 
 @app.command()

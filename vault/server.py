@@ -406,6 +406,23 @@ def export_csv(db: Session = Depends(get_db)) -> Response:
     )
 
 
+@app.get("/api/export/insurance-pdf")
+def export_insurance_pdf(
+    include_wishlist: bool = False, db: Session = Depends(get_db)
+) -> Response:
+    from datetime import datetime
+
+    from .pdf_export import inventory_pdf
+
+    data = inventory_pdf(db, include_wishlist=include_wishlist)
+    stamp = datetime.now().strftime("%Y%m%d")
+    return Response(
+        content=data,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="vault-insurance-{stamp}.pdf"'},
+    )
+
+
 @app.get("/api/stats")
 def stats(
     include_wishlist: bool = False, db: Session = Depends(get_db)

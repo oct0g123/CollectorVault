@@ -23,7 +23,13 @@ def get_provider(name: str) -> ValuationProvider:
 
         return EbayProvider()
     if key == "bricklink":
-        raise ValueError("The BrickLink provider arrives in Session 5.")
+        from .bricklink import BrickLinkProvider
+
+        return BrickLinkProvider()
+    if key == "auto":
+        from .auto import AutoProvider
+
+        return AutoProvider()
     raise ValueError(f"Unknown valuation provider: {name!r}")
 
 

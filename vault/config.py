@@ -36,6 +36,12 @@ class Settings:
     ebay_env: str = "production"
     # Asking prices skew high; active-listing estimates are discounted by this.
     value_discount: Decimal = DEFAULT_DISCOUNT
+    # BrickLink price-guide API (OAuth 1.0a). Empty when not set up.
+    bricklink_consumer_key: str = ""
+    bricklink_consumer_secret: str = ""
+    bricklink_token: str = ""
+    bricklink_token_secret: str = ""
+    currency: str = "USD"
 
     @property
     def db_path(self) -> Path:
@@ -52,6 +58,13 @@ class Settings:
     @property
     def ebay_configured(self) -> bool:
         return bool(self.ebay_app_id and self.ebay_cert_id)
+
+    @property
+    def bricklink_configured(self) -> bool:
+        return bool(
+            self.bricklink_consumer_key and self.bricklink_consumer_secret
+            and self.bricklink_token and self.bricklink_token_secret
+        )
 
     @property
     def ebay_oauth_url(self) -> str:
@@ -95,6 +108,11 @@ def get_settings() -> Settings:
         ebay_marketplace=os.environ.get("EBAY_MARKETPLACE", "EBAY_US"),
         ebay_env=os.environ.get("EBAY_ENV", "production"),
         value_discount=discount,
+        bricklink_consumer_key=os.environ.get("BRICKLINK_CONSUMER_KEY", ""),
+        bricklink_consumer_secret=os.environ.get("BRICKLINK_CONSUMER_SECRET", ""),
+        bricklink_token=os.environ.get("BRICKLINK_TOKEN", ""),
+        bricklink_token_secret=os.environ.get("BRICKLINK_TOKEN_SECRET", ""),
+        currency=os.environ.get("VAULT_CURRENCY", "USD"),
     )
 
 

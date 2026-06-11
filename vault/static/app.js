@@ -157,7 +157,9 @@ async function viewDashboard() {
   app.replaceChildren(
     el("div", { class: "page-head" },
       el("h1", {}, "Dashboard"),
-      el("button", { class: "btn", onclick: exportCSV }, "Export CSV")),
+      el("div", { class: "actions" },
+        el("button", { class: "btn", onclick: exportCSV }, "Export CSV"),
+        el("button", { class: "btn", onclick: exportPDF }, "Insurance PDF"))),
     statRow,
     chartsRow,
     moversRow,
@@ -237,15 +239,17 @@ function miniCard(b) {
         el("span", { class: `num ${gainClass(g)}`, style: "font-size:13px" }, signedMoney(g)))));
 }
 
-function exportCSV() {
+function download(url, label) {
   const a = document.createElement("a");
-  a.href = "/api/export/csv";
+  a.href = url;
   a.download = "";
   document.body.appendChild(a);
   a.click();
   a.remove();
-  toast("Downloading CSV…");
+  toast(`Downloading ${label}…`);
 }
+const exportCSV = () => download("/api/export/csv", "CSV");
+const exportPDF = () => download("/api/export/insurance-pdf", "insurance PDF");
 
 // --------------------------------------------------------------------------
 // Browse view

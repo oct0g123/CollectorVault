@@ -5,10 +5,9 @@ trains. Everything lives in one portable SQLite file (`vault.db`) plus a
 `photos/` directory — no cloud, no subscription, no lock-in. Back the whole
 thing up by copying one folder (or run `vault backup`).
 
-> **Status:** Sessions 1–4 complete — data model + migrations, the CLI, the
-> FastAPI web UI, the analytics dashboard, and the **eBay Browse valuation
-> provider** with batch `revalue` and a value-change report. The BrickLink
-> provider and insurance-PDF export arrive in Session 5 (see *Roadmap* below).
+> **Status:** Complete (Sessions 1–5) — data model + migrations, the CLI, the
+> FastAPI web UI, the analytics dashboard, eBay + BrickLink valuation providers
+> with batch `revalue`, CSV + insurance-PDF export, and backup.
 
 ---
 
@@ -56,8 +55,9 @@ All commands (and Alembic migrations) honor `VAULT_HOME`. Copy
 vault add <category> <name> [options]   # category: sports_card | lego | train | other
 vault list [--category --tag --status --sort name|value|gain|acquired]
 vault stats [--include-wishlist]
-vault revalue [--all | --category X | --item ID] [--provider ebay] [--threshold 0.15]
+vault revalue [--all | --category X | --item ID] [--provider auto|ebay|bricklink]
 vault export csv [--out path.csv]       # full inventory; prints to stdout if no --out
+vault export insurance-pdf [--out path.pdf]
 vault backup [--out path.zip]
 vault seed [--force]                    # sample data
 vault serve                             # web UI on localhost:8420
@@ -104,7 +104,10 @@ value = the most recent one):
   "Check eBay sold comps" link to ground the number in real sold prices.
 - **eBay (automated)** — the "Refresh value (eBay)" button, or `vault revalue`,
   estimates value from **active** listings (see setup below).
-- **BrickLink** — Session 5.
+- **BrickLink (automated, Lego)** — uses BrickLink's price-guide API, which has
+  real **sold** data, so it's preferred for Lego when configured.
+- **Auto** — `vault revalue --provider auto` routes each item to the best
+  available source: BrickLink for Lego (if configured), eBay otherwise.
 
 ### eBay valuation: how it works and its limits
 
@@ -146,6 +149,37 @@ page and enter the number via manual valuation.
 `vault revalue` is safe for cron/launchd; it rate-limits itself, retries
 transient errors with backoff, never aborts on a single bad item, and flags
 moves of ±15%+ (configurable with `--threshold`) in its summary.
+
+### BrickLink API key setup (Lego)
+
+1. Register for API access at <https://www.bricklink.com/v3/api/register_consumer.page>
+   (free; requires a BrickLink account).
+2. You'll get four values — a **consumer key/secret** and an **access
+   token/secret**. Put them in `.env`:
+   ```bash
+   BRICKLINK_CONSUMER_KEY=...
+   BRICKLINK_CONSUMER_SECRET=...
+   BRICKLINK_TOKEN=...
+   BRICKLINK_TOKEN_SECRET=...
+   ```
+3. BrickLink validates the IP address(es) you registered, so run from a
+   matching network. Then `vault revalue --category lego --provider bricklink`
+   (or just `--provider auto`).
+
+Sealed sets are priced as *new*, everything else as *used*, using the
+quantity-weighted average of recent sold prices.
+
+## Insurance export (PDF)
+
+```bash
+vault export insurance-pdf --out ~/Desktop/collection.pdf
+```
+
+Produces a document with a **summary page** (item count, total cost basis and
+current value, per-category breakdown) followed by an **itemized table** — one
+row per owned item with its primary photo, description, serial/cert numbers,
+acquired price, and current value. Also available from the dashboard's
+**Insurance PDF** button or `GET /api/export/insurance-pdf`.
 
 ## How value & gain are calculated
 
@@ -229,4 +263,4 @@ pytest
 | **2 ✅** | FastAPI endpoints + web UI: browse, item detail, add/edit forms, photo upload |
 | **3 ✅** | Dashboard analytics + charts, manual valuations, CSV export |
 | **4 ✅** | eBay Browse API provider, `revalue` batch flow, value-change report |
-| 5 | Insurance PDF export, BrickLink provider, polish |
+| **5 ✅** | Insurance PDF export, BrickLink provider, backup, polish |
